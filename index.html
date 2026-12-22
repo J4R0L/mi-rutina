@@ -162,6 +162,12 @@
   .tab.active.cardio { background: var(--gradient-6); }
   .tab.active.log { background: var(--gradient-4); }
 
+  .exercise-fig { display: flex; gap: 10px; align-items: center; margin: 12px 0 10px; padding: 8px; background: var(--bg); border-radius: 10px; }
+  .exercise-fig svg { flex: 1 1 0; min-width: 0; max-height: 130px; }
+  .block-title { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 22px 0 10px; font-weight: 700; }
+  .block-title span { font-size: 0.72rem; font-weight: 500; color: var(--accent-yellow); }
+  .warmup-banner.link { cursor: pointer; }
+
   .exercise-note {
     font-size: 0.74rem;
     color: var(--text-dim);
@@ -588,7 +594,7 @@
 
 <div class="header">
   <h1>💪 Mi Rutina</h1>
-  <p>Pérdida de grasa · Lun Pierna · Mar Superior · Jue Full body · Vie Pierna B</p>
+  <p id="headerText">Pérdida de grasa · Lun Pierna · Mar Superior · Jue Full body · Vie Pierna B</p>
 </div>
 
 <div class="stats-row" id="statsRow"></div>
@@ -600,7 +606,7 @@
 <!-- Timer Modal -->
 <div class="modal-overlay" id="timerModal">
   <div class="modal">
-    <div class="modal-title">⏱️ Descanso</div>
+    <div class="modal-title" id="timerTitle">⏱️ Descanso</div>
     <div class="timer-display" id="timerDisplay">01:30</div>
     <div class="timer-presets">
       <button class="preset-btn" data-seconds="60" onclick="setPreset(60)">1:00</button>
@@ -649,7 +655,8 @@
 
 <script>
 // ==================== DATA ====================
-const exercises = {
+// Rutina normal: se vuelve a activar poniendo PIERNA_EN_PAUSA en false
+const rutinaNormal = {
   "lunes": {
     "name": "Pierna",
     "subtitle": "Pierna · Glúteo medio · Core",
@@ -983,6 +990,91 @@ const exercises = {
   }
 };
 
+// ==================== PROVISIONAL ====================
+// true = parte superior + terapia. Cambiar a false cuando el fisio u ortopedista autorice volver a pierna.
+const PIERNA_EN_PAUSA = true;
+
+const base = (day, name, extra) => {
+  const ex = rutinaNormal[day].items.find(e => e.name === name);
+  if (!ex) throw new Error('Ejercicio no encontrado: ' + name);
+  return { ...ex, ...extra };
+};
+const press = sets => base('martes', 'Press de pecho en máquina', { sets, note: 'Bota el aire al empujar. Si tiene pedal para acercar las agarraderas, písalo solo con la pierna sana' });
+const hombro = sets => base('martes', 'Press de hombro en máquina', { sets, name: 'Press de hombro en máquina, sentado' });
+const remo = sets => base('martes', 'Remo en polea o máquina', { sets, name: 'Remo en máquina con apoyo de pecho', note: 'Si solo hay remo en polea, no empujes con las piernas' });
+const jalon = sets => base('martes', 'Jalón al pecho', { sets, note: 'Rodillo sin apretar la rodilla. Suelta la barra con control y párate despacio' });
+const crunch = () => base('lunes', 'Crunch abdominal en máquina', { sets: '3 x 15', note: 'Bota el aire al cerrar. Sin hacer fuerza con las piernas' });
+const triceps = () => ({ name: 'Extensión de tríceps en polea', sets: '3 x 15', muscle: 'Tríceps', rest: '60s', note: 'Codos pegados al cuerpo', video: null, search: 'extensión tríceps polea cuerda técnica' });
+const curl = () => ({ name: 'Curl con mancuernas, sentado', sets: '3 x 12', muscle: 'Bíceps', rest: '60s', note: 'Mancuernas moderadas; no cargues peso caminando por el gym', video: null, search: 'curl bíceps mancuernas sentado técnica' });
+
+const rutinaProvisional = {
+  lunes: { name: 'Empuje', subtitle: 'Pecho · Hombro · Tríceps · Core', color: 'push', day: 'LUN', terapia: 'completa',
+    items: [press('3 x 12'), hombro('3 x 12'), triceps(), crunch()] },
+  martes: { name: 'Espalda', subtitle: 'Espalda · Pecho · Brazos · Core', color: 'pull', day: 'MAR', terapia: 'estiramientos',
+    items: [remo('3 x 12'), press('3 x 12'), jalon('3 x 12'), base('martes', 'Face pull en polea', { name: 'Face pull en polea, sentado' }), curl(), triceps(), crunch()] },
+  jueves: { name: 'Superior', subtitle: 'Pecho · Espalda · Core', color: 'chest-back', day: 'JUE', terapia: 'completa',
+    items: [press('3 x 12'), remo('3 x 12'), jalon('3 x 12'), crunch()] },
+  viernes: { name: 'Brazos', subtitle: 'Hombro · Espalda · Brazos · Core', color: 'arms', day: 'VIE', terapia: 'estiramientos',
+    items: [hombro('2 x 12'), jalon('2 x 12'), curl(), triceps(), crunch()] }
+};
+
+// ==================== TERAPIA ====================
+// Dibujos propios: [líneas del cuerpo, cabeza, extras]
+const FIG = {
+  squat: { head: [60,17], far: [], body: ['56,30 42,60 72,62 62,86 74,88', '56,30 88,34'], prop: [] },
+  wall: { head: [44,17], far: [], body: ['41,30 41,60 70,60 70,86 82,88', '41,30 74,34'], prop: ['33,6 33,90'] },
+  lunge: { head: [58,17], far: ['58,58 50,80 28,78 23,88', '58,31 34,36'], body: ['58,30 58,58 84,62 84,86 96,88', '58,31 82,36'], prop: [] },
+  quad: { head: [13,77], far: ['62,82 90,84 112,85'], body: ['27,80 62,82 90,84 74,61', '27,80 48,65 74,61'], prop: [] },
+  sit1: { head: [53,37], far: ['34,82 52,70 62,84'], body: ['46,50 34,82 62,83 90,83 93,70', '46,51 84,66'], prop: [] },
+  sit2: { head: [53,37], far: ['34,84 62,85 90,85 95,72'], body: ['46,50 34,82 62,83 90,83 93,70', '46,51 84,66'], prop: [] }
+};
+
+function figure(ex) {
+  const f = FIG[ex.fig];
+  const line = (pts, c, w) => `<polyline points="${pts}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  const foot = (x, gap) => [-1, 1].map(k => `<ellipse cx="${x + k * gap}" cy="42" rx="4" ry="9" fill="#18dcff"/>`).join('');
+  const widths = ex.widths ? `
+    <svg viewBox="0 0 150 80" role="img" aria-label="Pies anchos, al ancho de hombros y juntos">
+      ${foot(27, 18)}${foot(78, 11)}${foot(125, 5)}
+      <g fill="#e8e8ef" font-size="10" text-anchor="middle" font-family="Outfit, sans-serif">
+        <text x="75" y="18">Pies</text><text x="27" y="68">Anchos</text><text x="78" y="68">Hombros</text><text x="125" y="68">Juntos</text>
+      </g>
+    </svg>` : '';
+  return `<div class="exercise-fig">
+    <svg viewBox="0 0 120 96" role="img" aria-label="Dibujo de la posición: ${ex.name}">
+      ${line('4,92 116,92', '#4a4a5c', 2)}
+      ${f.prop.map(p => line(p, '#7a7a8c', 4)).join('')}
+      ${f.far.map(p => line(p, '#4f7f94', 5)).join('')}
+      ${f.body.map(p => line(p, '#18dcff', 5)).join('')}
+      <circle cx="${f.head[0]}" cy="${f.head[1]}" r="8" fill="#18dcff"/>
+    </svg>${widths}</div>`;
+}
+
+const YT = 'https://www.youtube.com/embed/';
+const terapia = {
+  name: 'Terapia', subtitle: 'Rehabilitación en casa · 25-30 min', color: 'cardio', day: '🦵',
+  items: [
+    { block: '1. Movilidad', wait: true, fig: 'squat', widths: true, name: 'Sentadilla libre en 3 anchuras', sets: '8 por anchura', muscle: 'Movilidad', rest: '-',
+      note: 'Peso en los talones y pies alineados. La rodilla no pasa la punta del pie. Con los pies juntos, las rodillas no se separan', video: YT + 'ZBLxP3i6RKE', search: 'sentadilla peso corporal técnica fisioterapeuta' },
+    { wait: true, fig: 'lunge', name: 'Tijeras alternadas', sets: '6 por pierna', muscle: 'Movilidad', rest: '-',
+      note: 'Pies al ancho de hombros. Adelante, pie completo; atrás, punta del pie. La rodilla no pasa la punta del pie', video: YT + 'xfjksBPIic8', search: 'zancada estática técnica' },
+    { wait: true, fig: 'wall', widths: true, name: 'Sentadilla con espalda en la pared, 3 anchuras', sets: '8 por anchura', muscle: 'Movilidad', rest: '-',
+      note: 'Espalda apoyada y pies completos en el piso. Sube y baja', video: null, search: 'sentadilla deslizando espalda en la pared fisioterapia' },
+    { block: '2. Isométricos', wait: true, fig: 'squat', widths: true, name: 'Sentadilla libre sostenida, 3 anchuras', sets: '1 x 20-40 s por anchura', muscle: 'Fuerza', rest: '-', hold: 20,
+      note: 'Empieza con 20 s, máximo 40. Pies completos en el piso. No aguantes la respiración. Sube parejo con las dos piernas', video: null, search: 'sentadilla isométrica sin apoyo técnica' },
+    { wait: true, fig: 'wall', widths: true, name: 'Sentadilla sostenida en la pared, 3 anchuras', sets: '1 x 20-40 s por anchura', muscle: 'Fuerza', rest: '-', hold: 20,
+      note: 'Empieza con 20 s, máximo 40. No aguantes la respiración. Sube parejo con las dos piernas', video: YT + 'Bp78LCnPJ_k', search: 'sentadilla isométrica pared técnica' },
+    { block: '3. Estiramientos', fig: 'quad', name: 'Cuádriceps acostado', sets: '30-40 s por lado', muscle: 'Estiramiento', rest: '-', hold: 30,
+      note: 'Lleva el talón hacia el glúteo solo hasta donde llegue, sin forzar la flexión', video: YT + '2wluWoyFH6g', search: 'estiramiento cuádriceps acostado boca abajo' },
+    { fig: 'sit1', name: 'Sentado, una pierna estirada', sets: '30-40 s por lado', muscle: 'Estiramiento', rest: '-', hold: 30,
+      note: 'Rodilla derecha y punta del pie hacia ti. Busca la punta del pie con las manos, sin rebotes', video: YT + 'IL52TNQUxV0', search: 'estiramiento isquiotibiales sentado una pierna' },
+    { fig: 'sit2', name: 'Sentado, las dos piernas estiradas', sets: '30-40 s', muscle: 'Estiramiento', rest: '-', hold: 30,
+      note: 'Rodillas derechas y puntas de los pies hacia ti. Llega hasta donde puedas, sin rebotes', video: null, search: 'estiramiento isquiotibiales sentado dos piernas estiradas' }
+  ]
+};
+
+const exercises = { terapia, ...(PIERNA_EN_PAUSA ? rutinaProvisional : rutinaNormal) };
+
 const trainingDays = Object.keys(exercises);
 const restDays = ['miercoles', 'domingo'];
 
@@ -999,8 +1091,8 @@ function getCurrentDay() {
   const days = ['domingo', 'lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado'];
   const today = days[new Date().getDay()];
   if (exercises[today]) return today;
-  // If rest day, go to next training day
-  return trainingDays[0];
+  // Sábado sin rutina de gym: toca terapia. Descanso: siguiente día de gym
+  return today === 'sabado' ? 'terapia' : 'lunes';
 }
 
 // ==================== STORAGE ====================
@@ -1068,12 +1160,13 @@ function renderStats() {
   const checked = getChecked();
   const doneToday = Object.values(checked.items).filter(v => v).length;
   const totalToday = exercises[currentDay]?.items.length || 0;
-  const totalExercises = Object.values(exercises).reduce((sum, d) => sum + d.items.length, 0);
+  const gymDays = trainingDays.filter(d => d !== 'terapia');
+  const totalExercises = gymDays.reduce((sum, d) => sum + exercises[d].items.length, 0);
   const logEntries = Object.keys(getWeightLog()).length;
 
   statsEl.innerHTML = `
     <div class="stat-chip"><span class="dot"></span>Hoy: ${doneToday}/${totalToday}</div>
-    <div class="stat-chip">📅 ${trainingDays.length} días/sem</div>
+    <div class="stat-chip">📅 ${gymDays.length} días/sem</div>
     <div class="stat-chip">💪 ${totalExercises} ejercicios</div>
     <div class="stat-chip">📊 ${logEntries} días registrados</div>
   `;
@@ -1084,6 +1177,52 @@ function showDay(day) {
   renderTabs();
   renderStats();
   renderDay(day);
+}
+
+function banners(day, d) {
+  const presion = `
+    <div class="warmup-banner">
+      <span class="icon">🩺</span>
+      <span><strong>Presión:</strong> mídetela antes de empezar; si sale alta, hoy no entrenes. Nunca aguantes la respiración: bota el aire en el esfuerzo. Si te mareas, para.</span>
+    </div>`;
+  if (day === 'terapia') return `
+    <div class="knee-warning">
+      <span class="icon">⚠️</span>
+      <span><strong>Pendiente de confirmar con el fisio.</strong> Hasta que responda, haz solo el bloque 3 y suave. Las repeticiones y los días son una propuesta; los segundos y la técnica son del fisio. Si la rodilla duele, se hincha, se traba o se va, para.</span>
+    </div>
+    <div class="warmup-banner">
+      <span class="icon">📅</span>
+      <span><strong>Completa:</strong> lunes, jueves y sábado (lunes y jueves, antes de las pesas). <strong>Solo estiramientos:</strong> martes y viernes.</span>
+    </div>${presion}`;
+  if (PIERNA_EN_PAUSA) return `
+    <div class="knee-warning">
+      <span class="icon">⚠️</span>
+      <span><strong>Pierna en pausa hasta que te revisen.</strong> Sin prensa, sentadilla, curl femoral, abducciones, elíptica ni intervalos. Si la rodilla está hinchada, se traba o se va, no entrenes y consulta.</span>
+    </div>
+    <div class="warmup-banner link" onclick="showDay('terapia')">
+      <span class="icon">🦵</span>
+      <span><strong>Hoy también toca terapia ${d.terapia === 'completa' ? 'completa, antes de las pesas' : '(solo estiramientos)'}.</strong> Toca aquí para verla.</span>
+    </div>
+    <div class="warmup-banner">
+      <span class="icon">🔥</span>
+      <span><strong>Calienta sin bici:</strong> 5 min de hombros y brazos, y una serie liviana de cada ejercicio. Deja 2-3 repeticiones en reserva.</span>
+    </div>${presion}`;
+  return `
+    <div class="warmup-banner">
+      <span class="icon">🔥</span>
+      <span><strong>Siempre calentar</strong>: estiramientos dinámicos, movilidad y series de aproximación antes de empezar.</span>
+    </div>
+
+    <div class="knee-warning">
+      <span class="icon">⚠️</span>
+      <span><strong>Rodilla operada (LCA + menisco).</strong> Dolor hasta 3 de 10 está bien; si pasa de 3 o al otro día está hinchada, baja la carga. Nada de saltos, giros ni trote hasta que el fisio lo apruebe. <strong>Valgo:</strong> rodillas siempre alineadas con la punta de los pies, nunca hacia adentro.</span>
+    </div>
+
+    <div class="warmup-banner">
+      <span class="icon">🩺</span>
+      <span><strong>Presión:</strong> mídetela antes de entrenar; si sale alta, hoy solo cardio suave. Nunca aguantes la respiración: bota el aire en el esfuerzo. Termina cada serie con 2–3 repeticiones en reserva, no al fallo.</span>
+    </div>
+  `;
 }
 
 function renderDay(day) {
@@ -1108,25 +1247,13 @@ function renderDay(day) {
       <div class="day-count">${d.items.length} ejercicios</div>
     </div>
 
-    <div class="warmup-banner">
-      <span class="icon">🔥</span>
-      <span><strong>Siempre calentar</strong>: estiramientos dinámicos, movilidad y series de aproximación antes de empezar.</span>
-    </div>
-
-    <div class="knee-warning">
-      <span class="icon">⚠️</span>
-      <span><strong>Rodilla operada (LCA + menisco).</strong> Dolor hasta 3 de 10 está bien; si pasa de 3 o al otro día está hinchada, baja la carga. Nada de saltos, giros ni trote hasta que el fisio lo apruebe. <strong>Valgo:</strong> rodillas siempre alineadas con la punta de los pies, nunca hacia adentro.</span>
-    </div>
-
-    <div class="warmup-banner">
-      <span class="icon">🩺</span>
-      <span><strong>Presión:</strong> mídetela antes de entrenar; si sale alta, hoy solo cardio suave. Nunca aguantes la respiración: bota el aire en el esfuerzo. Termina cada serie con 2–3 repeticiones en reserva, no al fallo.</span>
-    </div>
+${banners(day, d)}
   `;
 
   d.items.forEach((ex, i) => {
     const key = `${day}-${i}`;
     const isChecked = checked.items[key];
+    if (ex.block) html += `<div class="block-title">${ex.block}${ex.wait ? '<span>Espera el visto bueno</span>' : ''}</div>`;
     html += `
       <div class="exercise-card ${isChecked ? 'done' : ''}">
         <div class="exercise-top">
@@ -1136,15 +1263,16 @@ function renderDay(day) {
             <div class="exercise-meta">
               <span class="meta-tag">${ex.sets}</span>
               <span class="meta-tag muscle">${ex.muscle}</span>
-              <span class="meta-tag rest">⏱ ${ex.rest}</span>
+              ${day === 'terapia' ? '' : `<span class="meta-tag rest">⏱ ${ex.rest}</span>`}
             </div>
           </div>
         </div>
+        ${ex.fig ? figure(ex) : ''}
         ${ex.note ? `<div class="exercise-note">${ex.note}</div>` : ''}
         <div class="exercise-actions">
           <button class="action-btn video" onclick="openVideo('${day}', ${i})">${ex.video ? '▶️ Video' : '🔍 Buscar video'}</button>
-          <button class="action-btn timer" onclick="openTimer('${ex.rest}')">⏱️ Timer</button>
-          <button class="action-btn weight" onclick="openWeight('${day}', ${i})">🏋️ Peso</button>
+          ${day !== 'terapia' || ex.hold ? `<button class="action-btn timer" onclick="openTimer('${ex.hold || ex.rest}', ${!!ex.hold})">⏱️ ${ex.hold ? ex.hold + ' s' : 'Timer'}</button>` : ''}
+          ${day === 'terapia' ? '' : `<button class="action-btn weight" onclick="openWeight('${day}', ${i})">🏋️ Peso</button>`}
         </div>
       </div>
     `;
@@ -1199,7 +1327,8 @@ function renderLog() {
 }
 
 // ==================== TIMER ====================
-function openTimer(rest) {
+function openTimer(rest, hold) {
+  document.getElementById('timerTitle').textContent = hold ? '⏱️ Sostener' : '⏱️ Descanso';
   const seconds = parseInt(rest) || 90;
   setPreset(seconds);
   document.getElementById('timerModal').classList.add('active');
@@ -1366,6 +1495,7 @@ document.querySelectorAll('.modal-overlay').forEach(modal => {
 });
 
 // ==================== INIT ====================
+if (PIERNA_EN_PAUSA) document.getElementById('headerText').textContent = 'Provisional · Parte superior + terapia · Pierna en pausa';
 renderApp();
 </script>
 
